@@ -1,0 +1,92 @@
+﻿<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>手機掃描</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef3f2;--card:#fff;--ink:#12332f;--line:#c5d6d2;--accent:#0b7a68}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1f1d;--card:#172b28;--ink:#e2f1ed;--line:#31504a;--accent:#2fbfa5}}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.7 "Noto Sans TC","Microsoft JhengHei",sans-serif}
+main{max-width:34rem;margin:auto;padding:1.5rem 1rem}
+h1{margin:0;font-size:1.9rem}h2{font-size:1.15rem;margin:2rem 0 .5rem}
+button,.file{display:block;box-sizing:border-box;width:100%;padding:.9rem;border:0;border-radius:8px;background:var(--accent);color:var(--bg);font:inherit;font-weight:700;text-align:center;cursor:pointer}
+input{width:100%;margin-top:.4rem;font:inherit;font-weight:400}
+dl{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:0 1rem;margin:.8rem 0}
+dl:empty{display:none}
+div.row{display:flex;justify-content:space-between;gap:1rem;padding:.5rem 0;border-bottom:1px solid var(--line)}
+div.row:last-child{border:0}
+dd{margin:0;text-align:right;overflow-wrap:anywhere;min-width:0}
+a{color:var(--accent);font-weight:700}
+</style>
+</head>
+<body>
+<main>
+<h1>手機掃描</h1>
+<p>查看這支手機的基本資訊,或檢查你挑選的檔案。網頁無法掃描已安裝的 App。</p>
+
+<button id="scan">掃描手機資訊</button>
+<dl id="info"></dl>
+
+<h2>檢查檔案</h2>
+<label class="file">選擇要檢查的檔案(200 MB 以內)<input type="file" id="pick"></label>
+<dl id="result"></dl>
+<p id="vt" hidden><a target="_blank" rel="noopener">到 VirusTotal 查這個檔案</a></p>
+<p>檔案只在你的手機上計算指紋,不會上傳。VirusTotal 查無紀錄不代表一定安全。</p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+function add(list, name, value) {
+  const row = document.createElement('div');
+  row.className = 'row';
+  const dt = document.createElement('dt'), dd = document.createElement('dd');
+  dt.textContent = name;
+  dd.textContent = value;
+  row.append(dt, dd);
+  list.append(row);
+}
+const gb = n => (n / 1e9).toFixed(1) + ' GB';
+
+$('scan').onclick = async () => {
+  const box = $('info');
+  box.replaceChildren();
+  const ua = navigator.userAgent;
+  add(box, '系統', /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : '電腦或其他');
+  add(box, '螢幕', `${screen.width} × ${screen.height}`);
+  add(box, '處理器核心', navigator.hardwareConcurrency || '無法取得');
+  add(box, '記憶體(約略)', navigator.deviceMemory ? navigator.deviceMemory + ' GB 以上' : '無法取得');
+  add(box, '網路', navigator.onLine ? '已連線' : '離線');
+  try {
+    const b = await navigator.getBattery();
+    add(box, '電量', Math.round(b.level * 100) + '%' + (b.charging ? ',充電中' : ''));
+  } catch { add(box, '電量', '無法取得'); }
+  try {
+    const s = await navigator.storage.estimate();
+    add(box, '瀏覽器可用空間', gb(s.quota - s.usage));
+  } catch { add(box, '瀏覽器可用空間', '無法取得'); }
+};
+
+$('pick').onchange = async e => {
+  const file = e.target.files[0];
+  const box = $('result');
+  box.replaceChildren();
+  $('vt').hidden = true;
+  if (!file) return;
+  if (file.size > 200e6) return add(box, '無法檢查', '檔案超過 200 MB');
+  try {
+    add(box, '檔名', file.name);
+    add(box, '大小', (file.size / 1e6).toFixed(2) + ' MB');
+    if (/\.(apk|apks|xapk|exe|bat|js)$/i.test(file.name))
+      add(box, '注意', '這是可執行或安裝類檔案,來源不明請勿開啟');
+    const hash = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+    const hex = [...new Uint8Array(hash)].map(x => x.toString(16).padStart(2, '0')).join('');
+    add(box, 'SHA-256', hex);
+    $('vt').querySelector('a').href = 'https://www.virustotal.com/gui/file/' + hex;
+    $('vt').hidden = false;
+  } catch {
+    add(box, '無法檢查', '讀取檔案失敗,請用 https 網址開啟再試');
+  }
+};
+</script>
+</body>
+</html>
